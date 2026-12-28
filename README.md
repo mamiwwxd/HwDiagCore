@@ -1,48 +1,61 @@
-# HwDiagCore — Windows x64 Kernel Hardware Identity Suite
+# HwDiagCore — Windows x64 Donanım Kimliği Aracı (Spoofer)
 
-A modular Windows 10 (19041+) / Windows 11 (22H2+) x64 WDM kernel-mode hardware identity driver with a native Win32 GUI (`SpooferUI.exe`) and two CLI utilities (`SpooferCtl.exe`, `SpooferVerify.exe`).
-
----
-
-## Features & Architecture
-
-- **`SpooferDrv` (`hwdiagcore.sys`)** — Boot-start WDM kernel driver (`StartType = 0`):
-  - **Storage Filter** (`StorageFilter.c`): Attaches to `\Device\Harddisk*`, `\Device\HarddiskVolume*`, `\Device\CdRom*`, `\Device\ScsiPort*`, plus dynamic PnP arrival (`IoRegisterPlugPlayNotification`). Intercepts `IOCTL_STORAGE_QUERY_PROPERTY`, `IOCTL_SMART_RECEIVE_DRIVE_DATA`, `IOCTL_ATA_PASS_THROUGH[_DIRECT]` (with MDL locking for user-mode buffers), `IOCTL_SCSI_PASS_THROUGH[_DIRECT]` (VPD `0x80`/`0x83`), and `IRP_MJ_QUERY_VOLUME_INFORMATION`.
-  - **SMBIOS Patcher** (`Smbios.c`): In-place Type 0/1/2/3/17 patching + checksum recalculation (`_SM_` physical scan + `mssmbios\Data\SMBiosData`).
-  - **Registry Layer** (`Registry.c`): `CmRegisterCallbackEx` for `MachineGuid`, `ProductId`, `BIOS`, `SystemInformation`, `EDID`, `Enum\PCI|SCSI|IDE|STORAGE|USBSTOR`.
-  - **NDIS 6.30 LWF** (`NdisFilter.c`): Rewrites `OID_802_3_*` and `OID_DOT11_*` MAC addresses while preserving vendor OUI and setting the locally-administered bit.
-- **`SpooferUI.exe`** — Portable native Win32 GUI control panel (`/MT` static runtime, no external DLLs).
-- **`SpooferCtl.exe`** — CLI (`install`, `uninstall`, `revert`, `enable`, `disable`, `randomize`, `seed set <hex>`, `mode <persistent|perboot|pergame>`, `status`, `dump`, `backup`, `restore`).
-- **`SpooferVerify.exe`** — Read-only cross-path consistency verifier.
+Windows 10 (19041+) ve Windows 11 (22H2+) x64 sistemler için WDM çekirdek sürücüsü (`hwdiagcore.sys`), kolay kullanımlı arayüz (`SpooferUI.exe`) ve doğrulama araçları (`SpooferCtl.exe`, `SpooferVerify.exe`).
 
 ---
 
-## Quick Install (from Releases) / Kurulum
+## Türkçe Kurulum ve Kullanım Rehberi (Adım Adım)
 
-1. **Download** the latest archive from **Releases** (`HwDiagCore-v1.0.0-win-x64.zip`) and extract all files into one folder.
-2. **Build & Sign `hwdiagcore.sys`** (required for kernel drivers on x64 Windows):
-   - See [docs/BUILD_NOTES.md](docs/BUILD_NOTES.md) to compile `hwdiagcore.sys` with **Visual Studio 2022 + WDK 10.0.26100.0** (`scripts\build.cmd`).
-   - See [docs/SIGNING.md](docs/SIGNING.md) for **Test Signing** (`bcdedit /set testsigning on` with Secure Boot disabled) or **EV Attestation Signing**.
-   - Place the signed `hwdiagcore.sys` next to `SpooferUI.exe`.
-3. **Run `SpooferUI.exe` as Administrator**:
-   - Click **Install / Start Driver**
-   - Click **Randomize Seed** -> **Enable Spoof**
-   - Click **Run Verify** to confirm cross-path consistency (`0` mismatches).
-4. **Revert / Uninstall**:
-   - Click **Revert / Remove** in `SpooferUI.exe` (or run `revert.cmd` / `SpooferCtl.exe revert` as Administrator).
+> **Önemli Not:** Bu projeyi çalıştırmak için yönetici (Administrator) yetkisi ve imzalı `hwdiagcore.sys` sürücüsü gerekir.
+
+### 1. İndirme
+1. Sağ taraftaki **[Releases](https://github.com/mamiwwxd/HwDiagCore/releases)** bölümüne tıkla.
+2. En son sürümden **`HwDiagCore-v1.1.0-win-x64.zip`** dosyasını indir.
+3. Zip içindeki tüm dosyaları **tek bir klasöre** çıkar (`SpooferUI.exe`, `SpooferCtl.exe`, `SpooferVerify.exe`, `hwdiagcore.inf`, `install.cmd`, `revert.cmd`).
+
+### 2. Sürücüyü (`hwdiagcore.sys`) Hazırlama
+Release paketinin içinde güvenlik/WDK gereksinimi nedeniyle hazır `hwdiagcore.sys` bulunmaz. Sürücüyü eklemek için:
+1. **Visual Studio 2022** (C++ Desktop paketi) ve **WDK 10.0.26100.0** kurulu bir bilgisayarda `scripts\build.cmd` dosyasını çalıştır.
+2. Oluşan `build\x64\Release\hwdiagcore.sys` dosyasını imzala:
+   - **Kendi testin için:** BIOS'tan **Secure Boot**'u kapat → Yönetici CMD'de `bcdedit /set testsigning on` yaz → Bilgisayarı yeniden başlat → `hwdiagcore.sys`'i test sertifikasıyla imzala (detaylar: [docs/SIGNING.md](docs/SIGNING.md)).
+   - **Secure Boot açık sistemler / EAC için:** EV Sertifika + Microsoft Attestation imzası gerekir.
+3. İmzalı **`hwdiagcore.sys`** dosyasını **`SpooferUI.exe` ile aynı klasöre** koy.
+
+### 3. Çalıştırma (Tek Tıkla)
+1. **`SpooferUI.exe`** dosyasına sağ tıkla → **Yönetici olarak çalıştır**.
+2. Açılan pencerede **`One-Click: Setup & Spoof (Auto)`** butonuna bas.
+   - Sürücüyü kurar ve başlatır,
+   - Rastgele yeni 128-bit kimlik (seed) üretir,
+   - Spoofing'i aktif eder,
+   - EAC/Epic kalıntı önbelleklerini temizler,
+   - Tüm kimlikleri kontrol eder.
+3. Alt kısımdaki log kutusunda **`Cross-path mismatches detected: 0`** yazdığını gör.
+
+### 4. Kaldırma / Eski Haline Döndürme
+- **`SpooferUI.exe`** üzerinden **`Revert / Remove Driver`** butonuna bas (veya yönetici CMD'de `revert.cmd` çalıştır).
+- Test modunu açtıysan kapatmak için yönetici CMD'de `bcdedit /set testsigning off` yazıp bilgisayarı yeniden başlat.
 
 ---
 
-## Building from Source
+## Neleri Değiştirir?
+- **Disk & Bölüm (Volume):** Fiziksel disk seri numaraları (`STORAGE_QUERY_PROPERTY`, `SMART`, `ATA/SCSI PASS_THROUGH`) ve disk bölümü serialleri (`C:\` vb.).
+- **Anakart / BIOS / RAM (SMBIOS):** Type 0/1/2/3/17 UUID ve seri numaraları.
+- **Kayıt Defteri (Registry):** `MachineGuid`, `ProductId`, `ComputerName`, `Hostname`, `BIOS`, `EDID` (monitör), `Enum\PCI|SCSI|IDE|STORAGE|USBSTOR`.
+- **Ağ (MAC):** NDIS 6.30 filtresi ile Ethernet / Wi-Fi MAC adresleri.
+- **TPM 2.0 EK & GPU UUID:** BitLocker/Windows Hello'yu bozmadan salt-okunur TPM EK maskeleme ve GPU UUID maskeleme.
 
-```cmd
-scripts\build.cmd
-```
-Requires Visual Studio 2022 (Desktop C++) and Windows SDK / WDK `10.0.26100.0`. Outputs are placed in `build\x64\Release\`.
+---
 
-## Documentation
-- [docs/BUILD_NOTES.md](docs/BUILD_NOTES.md) — Exact host-side build & deployment steps
-- [docs/SIGNING.md](docs/SIGNING.md) — Test signing vs EV attestation & Secure Boot tradeoffs
-- [docs/COVERAGE.md](docs/COVERAGE.md) — Identity surface matrix & anti-cheat notes
-- [docs/DECISIONS.md](docs/DECISIONS.md) — Architectural & implementation decisions
-- [docs/checklist.md](docs/checklist.md) — Host-side verification checklist
+## English Quick Start
+
+1. Download `HwDiagCore-v1.1.0-win-x64.zip` from **[Releases](https://github.com/mamiwwxd/HwDiagCore/releases)** and extract all files into one folder.
+2. Build & sign `hwdiagcore.sys` with **Visual Studio 2022 + WDK 10.0.26100.0** (`scripts\build.cmd`, see [docs/SIGNING.md](docs/SIGNING.md)) and place it next to `SpooferUI.exe`.
+3. Run `SpooferUI.exe` as **Administrator** and click **`One-Click: Setup & Spoof (Auto)`**.
+4. To uninstall completely, click **`Revert / Remove Driver`**.
+
+## Dokümantasyon / Documentation
+- [docs/BUILD_NOTES.md](docs/BUILD_NOTES.md) — Derleme ve kurulum adımları
+- [docs/SIGNING.md](docs/SIGNING.md) — Test signing vs EV attestation ve Secure Boot notları
+- [docs/COVERAGE.md](docs/COVERAGE.md) — Kapsam matrisi ve anti-cheat notları
+- [docs/DECISIONS.md](docs/DECISIONS.md) — Mimari kararlar
+- [docs/checklist.md](docs/checklist.md) — Test kontrol listesi
