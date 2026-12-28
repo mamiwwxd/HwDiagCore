@@ -9,7 +9,7 @@
     runs SpooferVerify, and launches SpooferUI.exe.
 #>
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 
 # 1. Self-elevate to Administrator
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -52,17 +52,34 @@ if (-not (Test-Path $CtlExe) -or -not (Test-Path $UiExe)) {
 
 # 2. Build hwdiagcore.sys if missing (auto-installing VS2022 + WDK 10.0.26100 if needed)
 if (-not (Test-Path $SysFile)) {
-    $VsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $VsWhere  = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $WdkKmDir = "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.26100.0\km"
+
+    $NeedInstall = (-not (Test-Path $VsWhere)) -or (-not (Test-Path $WdkKmDir))
+    if ($NeedInstall -and -not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Host "[HATA] winget bulunamadi. Visual Studio 2022 + WDK 10.0.26100.0 elle kurulmalidir." -ForegroundColor Red
+        Read-Host "Cikmak icin Enter'a bas"
+        exit 1
+    }
 
     if (-not (Test-Path $VsWhere)) {
         Write-Host "[*] Visual Studio 2022 Build Tools + Windows 11 SDK 26100 kuruluyor (winget)..." -ForegroundColor Yellow
-        winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --accept-package-agreements --accept-source-agreements --override "--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.Windows11SDK.26100"
+        & winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --accept-package-agreements --accept-source-agreements --override "--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.Windows11SDK.26100"
+        if (-not (Test-Path $VsWhere)) {
+            Write-Host "[HATA] Visual Studio BuildTools kurulumu tamamlanamadi (vswhere.exe yok)." -ForegroundColor Red
+            Read-Host "Cikmak icin Enter'a bas"
+            exit 1
+        }
     }
 
     if (-not (Test-Path $WdkKmDir)) {
         Write-Host "[*] WDK 10.0.26100 kuruluyor (winget)..." -ForegroundColor Yellow
-        winget install --id Microsoft.WindowsWDK.10.0.26100 --exact --accept-package-agreements --accept-source-agreements
+        & winget install --id Microsoft.WindowsWDK.10.0.26100 --exact --accept-package-agreements --accept-source-agreements
+        if (-not (Test-Path $WdkKmDir)) {
+            Write-Host "[HATA] WDK 10.0.26100 kurulumu tamamlanamadi." -ForegroundColor Red
+            Read-Host "Cikmak icin Enter'a bas"
+            exit 1
+        }
     }
 
     # Locate solution root or download source from GitHub if running from standalone Release folder
@@ -74,17 +91,24 @@ if (-not (Test-Path $SysFile)) {
         Write-Host "[*] Kaynak kod GitHub'dan indiriliyor..." -ForegroundColor Cyan
         Remove-Item -Recurse -Force $TempRepo -ErrorAction SilentlyContinue
         $ZipSrc = Join-Path $env:TEMP "HwDiagCore-main.zip"
-        Invoke-WebRequest -Uri "https://github.com/mamiwwxd/HwDiagCore/archive/refs/heads/main.zip" -OutFile $ZipSrc
-        Expand-Archive -Path $ZipSrc -DestinationPath $TempRepo -Force
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest -Uri "https://github.com/mamiwwxd/HwDiagCore/archive/refs/heads/main.zip" -OutFile $ZipSrc -UseBasicParsing
+            Expand-Archive -Path $ZipSrc -DestinationPath $TempRepo -Force
+        } catch {
+            Write-Host "[HATA] GitHub'dan kaynak kod indirilemedi: $_" -ForegroundColor Red
+            Read-Host "Cikmak icin Enter'a bas"
+            exit 1
+        }
         $RepoRoot = Join-Path $TempRepo "HwDiagCore-main"
         $BuildCmd = Join-Path $RepoRoot "scripts\build.cmd"
     }
 
     Write-Host "[*] hwdiagcore.sys derleniyor..." -ForegroundColor Cyan
-    & cmd.exe /c "`"$BuildCmd`""
+    $proc = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "`"$BuildCmd`"" -Wait -NoNewWindow -PassThru
     $BuiltSys = Join-Path $RepoRoot "build\x64\Release\hwdiagcore.sys"
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $BuiltSys)) {
-        Write-Host "[HATA] hwdiagcore.sys derlemesi basarisiz oldu." -ForegroundColor Red
+    if ($proc.ExitCode -ne 0 -or -not (Test-Path $BuiltSys)) {
+        Write-Host "[HATA] hwdiagcore.sys derlemesi basarisiz oldu (kod: $($proc.ExitCode))." -ForegroundColor Red
         Read-Host "Cikmak icin Enter'a bas"
         exit 1
     }
@@ -94,7 +118,7 @@ if (-not (Test-Path $SysFile)) {
     }
 }
 
-# 3. Test-sign hwdiagcore.sys if unsigned
+# 3. Test-sign hwdiagcore.sys if not signed
 $sig = Get-AuthenticodeSignature -FilePath $SysFile
 if ($sig.Status -eq "NotSigned") {
     Write-Host "[*] hwdiagcore.sys test sertifikasi ile imzalaniyor..." -ForegroundColor Cyan
