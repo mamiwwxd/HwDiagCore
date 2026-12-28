@@ -24,3 +24,6 @@ Release/
 # Runtime state
 state.bin
 state.bak
+
+# Local workspace spec
+Workspace.txt

@@ -12,9 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
       - name: Build SpooferCtl, SpooferVerify, SpooferUI (Release|x64)
         run: |
-          msbuild Spoofer.sln /t:SpooferCtl,SpooferVerify,SpooferUI /p:Configuration=Release /p:Platform=x64 /m /v:minimal
+          msbuild Spoofer.sln /t:SpooferCtl,SpooferVerify,SpooferUI /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0 /m /v:minimal
 
       - name: Upload User-Mode Artifacts
         uses: actions/upload-artifact@v4

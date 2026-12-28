@@ -21,8 +21,8 @@ A modular Windows 10 (19041+) / Windows 11 (22H2+) x64 WDM kernel-mode hardware 
 
 1. **Download** the latest archive from **Releases** (`HwDiagCore-v1.0.0-win-x64.zip`) and extract all files into one folder.
 2. **Build & Sign `hwdiagcore.sys`** (required for kernel drivers on x64 Windows):
-   - See [BUILD_NOTES.md](BUILD_NOTES.md) to compile `hwdiagcore.sys` with **Visual Studio 2022 + WDK 10.0.26100.0** (`scripts\build.cmd`).
-   - See [SIGNING.md](SIGNING.md) for **Test Signing** (`bcdedit /set testsigning on` with Secure Boot disabled) or **EV Attestation Signing**.
+   - See [docs/BUILD_NOTES.md](docs/BUILD_NOTES.md) to compile `hwdiagcore.sys` with **Visual Studio 2022 + WDK 10.0.26100.0** (`scripts\build.cmd`).
+   - See [docs/SIGNING.md](docs/SIGNING.md) for **Test Signing** (`bcdedit /set testsigning on` with Secure Boot disabled) or **EV Attestation Signing**.
    - Place the signed `hwdiagcore.sys` next to `SpooferUI.exe`.
 3. **Run `SpooferUI.exe` as Administrator**:
    - Click **Install / Start Driver**
@@ -41,8 +41,8 @@ scripts\build.cmd
 Requires Visual Studio 2022 (Desktop C++) and Windows SDK / WDK `10.0.26100.0`. Outputs are placed in `build\x64\Release\`.
 
 ## Documentation
-- [BUILD_NOTES.md](BUILD_NOTES.md) — Exact host-side build & deployment steps
-- [SIGNING.md](SIGNING.md) — Test signing vs EV attestation & Secure Boot tradeoffs
-- [COVERAGE.md](COVERAGE.md) — Identity surface matrix & anti-cheat notes
-- [DECISIONS.md](DECISIONS.md) — Architectural & implementation decisions
-- [checklist.md](checklist.md) — Host-side verification checklist
+- [docs/BUILD_NOTES.md](docs/BUILD_NOTES.md) — Exact host-side build & deployment steps
+- [docs/SIGNING.md](docs/SIGNING.md) — Test signing vs EV attestation & Secure Boot tradeoffs
+- [docs/COVERAGE.md](docs/COVERAGE.md) — Identity surface matrix & anti-cheat notes
+- [docs/DECISIONS.md](docs/DECISIONS.md) — Architectural & implementation decisions
+- [docs/checklist.md](docs/checklist.md) — Host-side verification checklist
