@@ -15,7 +15,7 @@
 #define HWDIAG_USER_PATH        L"\\\\.\\HwDiagCore"
 
 #define HWDIAG_PROTOCOL_MAGIC   0x48574447u /* 'HWDG' */
-#define HWDIAG_PROTOCOL_VERSION 1u
+#define HWDIAG_PROTOCOL_VERSION 2u
 
 #define FILE_DEVICE_HWDIAG      0x8000u
 
@@ -48,6 +48,8 @@ typedef struct _HWDIAG_STATUS_RESPONSE {
     UINT32 SmbiosPatched;
     UINT32 RegistryCallbackActive;
     UINT32 NdisFilterActive;
+    UINT32 TpmAttachedCount;
+    UINT32 GpuAttachedCount;
 } HWDIAG_STATUS_RESPONSE, *PHWDIAG_STATUS_RESPONSE;
 
 typedef struct _HWDIAG_ENABLE_REQUEST {

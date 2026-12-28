@@ -117,9 +117,11 @@ void CheckSmbiosAndRegistry(int* mismatches) {
     std::wstring productId = ReadRegString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", L"ProductId");
     std::wstring regSysSer = ReadRegString(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\BIOS", L"SystemSerialNumber");
     std::wstring regBoardSer = ReadRegString(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\BIOS", L"BaseBoardSerialNumber");
+    std::wstring compName = ReadRegString(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ActiveComputerName", L"ComputerName");
 
     std::wprintf(L"  MachineGuid:          %ls\n", machineGuid.c_str());
     std::wprintf(L"  ProductId:            %ls\n", productId.c_str());
+    std::wprintf(L"  ComputerName:         %ls\n", compName.c_str());
     std::wprintf(L"  Reg SystemSerial:     %ls\n", regSysSer.c_str());
     std::wprintf(L"  Reg BaseBoardSerial:  %ls\n", regBoardSer.c_str());
 

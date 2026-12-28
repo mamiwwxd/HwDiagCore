@@ -8,12 +8,17 @@ static const GUID HWDIAG_DEVICE_CLASS_GUID = {
     0x8e7d2c10, 0x5a4b, 0x4f3e, { 0x9c, 0x21, 0x12, 0x34, 0x56, 0x78, 0x90, 0xab }
 };
 
-static BOOLEAN HwDiagIsControlDevice(_In_ PDEVICE_OBJECT DeviceObject)
+static ULONG HwDiagGetDeviceMagic(_In_ PDEVICE_OBJECT DeviceObject)
 {
     if (DeviceObject == NULL || DeviceObject->DeviceExtension == NULL) {
-        return FALSE;
+        return 0;
     }
-    return ((PHWDIAG_COMMON_DEV_EXT)DeviceObject->DeviceExtension)->Magic == HWDIAG_DEV_MAGIC_CONTROL;
+    return ((PHWDIAG_COMMON_DEV_EXT)DeviceObject->DeviceExtension)->Magic;
+}
+
+static BOOLEAN HwDiagIsControlDevice(_In_ PDEVICE_OBJECT DeviceObject)
+{
+    return HwDiagGetDeviceMagic(DeviceObject) == HWDIAG_DEV_MAGIC_CONTROL;
 }
 
 BOOLEAN HwDiagIsSpoofEnabled(_Out_ HWDIAG_SEED* OutSeed)
@@ -48,6 +53,8 @@ static VOID HwDiagCleanup(_In_ PDRIVER_OBJECT DriverObject)
 
     HwDiagNdisShutdown();
     HwDiagRegistryShutdown();
+    HwDiagGpuShutdown();
+    HwDiagTpmShutdown();
     HwDiagStorageShutdown();
 
     if (g_SymlinkCreated) {
@@ -72,13 +79,16 @@ NTSTATUS HwDiagDispatchPassThrough(
     _Inout_ PIRP Irp
 )
 {
-    if (HwDiagIsControlDevice(DeviceObject)) {
+    switch (HwDiagGetDeviceMagic(DeviceObject)) {
+    case HWDIAG_DEV_MAGIC_FILTER: return HwDiagStorageDispatchPassThrough(DeviceObject, Irp);
+    case HWDIAG_DEV_MAGIC_TPM:    return HwDiagTpmDispatchPassThrough(DeviceObject, Irp);
+    case HWDIAG_DEV_MAGIC_GPU:    return HwDiagGpuDispatchPassThrough(DeviceObject, Irp);
+    default:
         Irp->IoStatus.Status = STATUS_INVALID_DEVICE_REQUEST;
         Irp->IoStatus.Information = 0;
         IoCompleteRequest(Irp, IO_NO_INCREMENT);
         return STATUS_INVALID_DEVICE_REQUEST;
     }
-    return HwDiagStorageDispatchPassThrough(DeviceObject, Irp);
 }
 
 NTSTATUS HwDiagDispatchCreateClose(
@@ -87,7 +97,7 @@ NTSTATUS HwDiagDispatchCreateClose(
 )
 {
     if (!HwDiagIsControlDevice(DeviceObject)) {
-        return HwDiagStorageDispatchPassThrough(DeviceObject, Irp);
+        return HwDiagDispatchPassThrough(DeviceObject, Irp);
     }
 
     Irp->IoStatus.Status = STATUS_SUCCESS;
@@ -101,13 +111,10 @@ NTSTATUS HwDiagDispatchQueryVolume(
     _Inout_ PIRP Irp
 )
 {
-    if (HwDiagIsControlDevice(DeviceObject)) {
-        Irp->IoStatus.Status = STATUS_INVALID_DEVICE_REQUEST;
-        Irp->IoStatus.Information = 0;
-        IoCompleteRequest(Irp, IO_NO_INCREMENT);
-        return STATUS_INVALID_DEVICE_REQUEST;
+    if (HwDiagGetDeviceMagic(DeviceObject) == HWDIAG_DEV_MAGIC_FILTER) {
+        return HwDiagStorageDispatchQueryVolume(DeviceObject, Irp);
     }
-    return HwDiagStorageDispatchQueryVolume(DeviceObject, Irp);
+    return HwDiagDispatchPassThrough(DeviceObject, Irp);
 }
 
 NTSTATUS HwDiagDispatchPnp(
@@ -115,13 +122,16 @@ NTSTATUS HwDiagDispatchPnp(
     _Inout_ PIRP Irp
 )
 {
-    if (HwDiagIsControlDevice(DeviceObject)) {
+    switch (HwDiagGetDeviceMagic(DeviceObject)) {
+    case HWDIAG_DEV_MAGIC_FILTER: return HwDiagStorageDispatchPnp(DeviceObject, Irp);
+    case HWDIAG_DEV_MAGIC_TPM:    return HwDiagTpmDispatchPnp(DeviceObject, Irp);
+    case HWDIAG_DEV_MAGIC_GPU:    return HwDiagGpuDispatchPnp(DeviceObject, Irp);
+    default:
         Irp->IoStatus.Status = STATUS_INVALID_DEVICE_REQUEST;
         Irp->IoStatus.Information = 0;
         IoCompleteRequest(Irp, IO_NO_INCREMENT);
         return STATUS_INVALID_DEVICE_REQUEST;
     }
-    return HwDiagStorageDispatchPnp(DeviceObject, Irp);
 }
 
 NTSTATUS HwDiagDispatchDeviceControl(
@@ -137,8 +147,12 @@ NTSTATUS HwDiagDispatchDeviceControl(
     ULONG outputLen;
     KIRQL oldIrql;
 
-    if (!HwDiagIsControlDevice(DeviceObject)) {
-        return HwDiagStorageDispatchDeviceControl(DeviceObject, Irp);
+    switch (HwDiagGetDeviceMagic(DeviceObject)) {
+    case HWDIAG_DEV_MAGIC_CONTROL: break;
+    case HWDIAG_DEV_MAGIC_FILTER:  return HwDiagStorageDispatchDeviceControl(DeviceObject, Irp);
+    case HWDIAG_DEV_MAGIC_TPM:     return HwDiagTpmDispatchDeviceControl(DeviceObject, Irp);
+    case HWDIAG_DEV_MAGIC_GPU:     return HwDiagGpuDispatchDeviceControl(DeviceObject, Irp);
+    default:                       return HwDiagDispatchPassThrough(DeviceObject, Irp);
     }
 
     ext = (PHWDIAG_DEVICE_EXTENSION)DeviceObject->DeviceExtension;
@@ -171,6 +185,8 @@ NTSTATUS HwDiagDispatchDeviceControl(
         resp->SmbiosPatched = (UINT32)HwDiagGetSmbiosPatchedFlag();
         resp->RegistryCallbackActive = (UINT32)HwDiagGetRegistryCallbackActive();
         resp->NdisFilterActive = (UINT32)HwDiagGetNdisFilterActive();
+        resp->TpmAttachedCount = (UINT32)HwDiagGetTpmAttachedCount();
+        resp->GpuAttachedCount = (UINT32)HwDiagGetGpuAttachedCount();
 
         status = STATUS_SUCCESS;
         information = sizeof(HWDIAG_STATUS_RESPONSE);
@@ -304,6 +320,8 @@ NTSTATUS DriverEntry(
     // Initialize subsystems; non-fatal subsystem init failures leave control device up for diagnostics
     HwDiagSmbiosInit(initialSeed);
     HwDiagStorageInit(DriverObject);
+    HwDiagTpmInit(DriverObject);
+    HwDiagGpuInit(DriverObject);
     HwDiagRegistryInit(DriverObject);
     HwDiagNdisInit(DriverObject, RegistryPath);
 

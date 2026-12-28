@@ -177,6 +177,21 @@ static VOID HwDiagApplyRegistrySpoof(
         if (HwDiagUnicodeEqualsInsensitive(ValueName, L"SerialNumber")) {
             HwDiagSpoofWideStringInPlace((wchar_t*)Data, DataLen / sizeof(wchar_t), Seed, 0x454E554Du);
         }
+        return;
+    }
+
+    // 7. ComputerName / Hostname
+    if (HwDiagUnicodeEqualsInsensitive(ValueName, L"ComputerName") &&
+        HwDiagUnicodeContainsInsensitive(KeyPath, L"\\CONTROL\\COMPUTERNAME\\") &&
+        Type == REG_SZ && DataLen >= sizeof(wchar_t)) {
+        HwDiagSpoofWideStringInPlace((wchar_t*)Data, DataLen / sizeof(wchar_t), Seed, 0x434E414Du);
+        return;
+    }
+
+    if (HwDiagUnicodeEqualsInsensitive(ValueName, L"Hostname") &&
+        HwDiagUnicodeContainsInsensitive(KeyPath, L"\\TCPIP\\PARAMETERS") &&
+        Type == REG_SZ && DataLen >= sizeof(wchar_t)) {
+        HwDiagSpoofWideStringInPlace((wchar_t*)Data, DataLen / sizeof(wchar_t), Seed, 0x434E414Du);
     }
 }
 

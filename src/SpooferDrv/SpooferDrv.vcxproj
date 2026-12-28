@@ -88,6 +88,8 @@
     <ClInclude Include="Smbios.h" />
     <ClInclude Include="Registry.h" />
     <ClInclude Include="NdisFilter.h" />
+    <ClInclude Include="TpmFilter.h" />
+    <ClInclude Include="GpuFilter.h" />
     <ClInclude Include="..\Common\Ioctl.h" />
     <ClInclude Include="..\Common\Identity.h" />
   </ItemGroup>
@@ -97,6 +99,8 @@
     <ClCompile Include="Smbios.c" />
     <ClCompile Include="Registry.c" />
     <ClCompile Include="NdisFilter.c" />
+    <ClCompile Include="TpmFilter.c" />
+    <ClCompile Include="GpuFilter.c" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />

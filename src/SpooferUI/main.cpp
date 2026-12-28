@@ -19,16 +19,18 @@
 namespace {
 
 enum ControlId : int {
-    IDC_STATUS_LABEL = 1001,
-    IDC_BTN_REFRESH  = 1002,
-    IDC_BTN_ENABLE   = 1003,
-    IDC_BTN_DISABLE  = 1004,
-    IDC_BTN_INSTALL  = 1005,
-    IDC_BTN_REVERT   = 1006,
-    IDC_BTN_VERIFY   = 1007,
-    IDC_BTN_RAND     = 1008,
-    IDC_BTN_DUMP     = 1009,
-    IDC_LOG_EDIT     = 1010
+    IDC_STATUS_LABEL  = 1001,
+    IDC_BTN_AUTOSPOOF = 1002,
+    IDC_BTN_REFRESH   = 1003,
+    IDC_BTN_ENABLE    = 1004,
+    IDC_BTN_DISABLE   = 1005,
+    IDC_BTN_VERIFY    = 1006,
+    IDC_BTN_RAND      = 1007,
+    IDC_BTN_CLEAN     = 1008,
+    IDC_BTN_DUMP      = 1009,
+    IDC_BTN_INSTALL   = 1010,
+    IDC_BTN_REVERT    = 1011,
+    IDC_LOG_EDIT      = 1012
 };
 
 HWND g_hStatusLabel = nullptr;
@@ -111,7 +113,7 @@ bool QueryDriverServiceState(DWORD* outState, std::wstring* outError) {
     return true;
 }
 
-void RefreshStatus() {
+bool RefreshStatus() {
     HANDLE h = CreateFileW(
         HWDIAG_USER_PATH,
         GENERIC_READ | GENERIC_WRITE,
@@ -134,10 +136,10 @@ void RefreshStatus() {
         } else {
             statusText += svcErr + L"\r\n";
         }
-        statusText += L"Device error: " + FormatWin32Error(err);
+        statusText += L"Tip: Place signed hwdiagcore.sys next to SpooferUI.exe & click Install.";
         SetWindowTextW(g_hStatusLabel, statusText.c_str());
         AppendLog(L"[Status] Driver not connected (" + FormatWin32Error(err) + L")");
-        return;
+        return false;
     }
 
     HWDIAG_STATUS_RESPONSE resp{};
@@ -159,17 +161,16 @@ void RefreshStatus() {
         std::wstring msg = ok ? L"Protocol mismatch." : FormatWin32Error(err);
         SetWindowTextW(g_hStatusLabel, (L"Driver: ERROR\r\n" + msg).c_str());
         AppendLog(L"[Status] IOCTL_HWDIAG_GET_STATUS failed: " + msg);
-        return;
+        return false;
     }
 
     wchar_t buf[512]{};
     std::swprintf(
         buf,
         512,
-        L"Driver: CONNECTED (v%u)\r\n"
-        L"Spoofing: %ls   |   Mode: %u\r\n"
+        L"Driver: CONNECTED (v%u)   |   Spoofing: %ls   |   Mode: %u\r\n"
         L"Seed: %016llX%016llX\r\n"
-        L"Storage: %u  |  SMBIOS: %u  |  Registry: %u  |  NDIS: %u",
+        L"Storage: %u  |  SMBIOS: %u  |  Registry: %u  |  NDIS: %u  |  TPM: %u  |  GPU: %u",
         resp.Version,
         resp.Enabled ? L"ENABLED" : L"DISABLED",
         resp.Mode,
@@ -178,13 +179,16 @@ void RefreshStatus() {
         resp.StorageAttachedCount,
         resp.SmbiosPatched,
         resp.RegistryCallbackActive,
-        resp.NdisFilterActive
+        resp.NdisFilterActive,
+        resp.TpmAttachedCount,
+        resp.GpuAttachedCount
     );
     SetWindowTextW(g_hStatusLabel, buf);
     AppendLog(std::wstring(L"[Status] Connected. Spoofing=") + (resp.Enabled ? L"ENABLED" : L"DISABLED"));
+    return true;
 }
 
-void SetSpoofEnabled(bool enable) {
+bool SetSpoofEnabled(bool enable) {
     HANDLE h = CreateFileW(
         HWDIAG_USER_PATH,
         GENERIC_READ | GENERIC_WRITE,
@@ -197,7 +201,7 @@ void SetSpoofEnabled(bool enable) {
     if (h == INVALID_HANDLE_VALUE) {
         AppendLog(L"[Error] Cannot open driver: " + FormatWin32Error(GetLastError()));
         RefreshStatus();
-        return;
+        return false;
     }
 
     HWDIAG_ENABLE_REQUEST req{};
@@ -225,9 +229,10 @@ void SetSpoofEnabled(bool enable) {
         AppendLog(std::wstring(L"[OK] Spoofing ") + (enable ? L"enabled." : L"disabled."));
     }
     RefreshStatus();
+    return ok != FALSE;
 }
 
-void RunSiblingTool(const wchar_t* exeWithArgs) {
+bool RunSiblingTool(const wchar_t* exeWithArgs) {
     std::wstring exeAndArgs = exeWithArgs;
     size_t sp = exeAndArgs.find(L' ');
     std::wstring exeName = (sp == std::wstring::npos) ? exeAndArgs : exeAndArgs.substr(0, sp);
@@ -235,14 +240,14 @@ void RunSiblingTool(const wchar_t* exeWithArgs) {
     std::wstring exePath = GetExeDir() + L"\\" + exeName;
     if (GetFileAttributesW(exePath.c_str()) == INVALID_FILE_ATTRIBUTES) {
         AppendLog(L"[Error] Missing tool next to UI: " + exePath);
-        return;
+        return false;
     }
 
     SECURITY_ATTRIBUTES sa{ sizeof(sa), nullptr, TRUE };
     HANDLE hRead = nullptr, hWrite = nullptr;
     if (!CreatePipe(&hRead, &hWrite, &sa, 0)) {
         AppendLog(L"[Error] CreatePipe failed.");
-        return;
+        return false;
     }
     SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
 
@@ -271,8 +276,8 @@ void RunSiblingTool(const wchar_t* exeWithArgs) {
 
     if (!ok) {
         CloseHandle(hRead);
-        AppendLog(L"[Error] Failed to launch " + std::wstring(exeName) + L": " + FormatWin32Error(GetLastError()));
-        return;
+        AppendLog(L"[Error] Failed to launch " + exeName + L": " + FormatWin32Error(GetLastError()));
+        return false;
     }
 
     std::string raw;
@@ -282,6 +287,8 @@ void RunSiblingTool(const wchar_t* exeWithArgs) {
         raw.append(buf, bytesRead);
     }
     WaitForSingleObject(pi.hProcess, 5000);
+    DWORD exitCode = 1;
+    GetExitCodeProcess(pi.hProcess, &exitCode);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
     CloseHandle(hRead);
@@ -294,6 +301,7 @@ void RunSiblingTool(const wchar_t* exeWithArgs) {
             AppendLog(wout);
         }
     }
+    return exitCode == 0;
 }
 
 void RunDriverBatch(const wchar_t* scriptName) {
@@ -327,6 +335,22 @@ void RunDriverBatch(const wchar_t* scriptName) {
     RefreshStatus();
 }
 
+void RunOneClickAutoSpoof() {
+    AppendLog(L"=== One-Click Setup & Spoof ===");
+    if (!RefreshStatus()) {
+        AppendLog(L"[Auto] Trying to install/start driver...");
+        if (!RunSiblingTool(L"SpooferCtl.exe install")) {
+            AppendLog(L"[Auto] Driver not running. Make sure signed hwdiagcore.sys is next to SpooferUI.exe and run as Admin.");
+            return;
+        }
+    }
+    RunSiblingTool(L"SpooferCtl.exe randomize");
+    SetSpoofEnabled(true);
+    RunSiblingTool(L"SpooferCtl.exe clean");
+    RunSiblingTool(L"SpooferVerify.exe");
+    AppendLog(L"=== Auto Spoof Complete ===");
+}
+
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_CREATE:
@@ -336,34 +360,36 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         HWND hGroup = CreateWindowW(
             L"BUTTON", L"Driver && Subsystem Status",
             WS_CHILD | WS_VISIBLE | BS_GROUPBOX,
-            12, 10, 560, 105, hwnd, nullptr, nullptr, nullptr
+            12, 10, 600, 96, hwnd, nullptr, nullptr, nullptr
         );
         SendMessageW(hGroup, WM_SETFONT, reinterpret_cast<WPARAM>(g_hFont), TRUE);
 
         g_hStatusLabel = CreateWindowW(
             L"STATIC", L"Checking driver...",
             WS_CHILD | WS_VISIBLE,
-            24, 30, 536, 75, hwnd, reinterpret_cast<HMENU>(IDC_STATUS_LABEL), nullptr, nullptr
+            24, 28, 576, 68, hwnd, reinterpret_cast<HMENU>(IDC_STATUS_LABEL), nullptr, nullptr
         );
         SendMessageW(g_hStatusLabel, WM_SETFONT, reinterpret_cast<WPARAM>(g_hFont), TRUE);
 
         struct BtnSpec { int id; const wchar_t* text; int x; int y; int w; };
         const BtnSpec buttons[] = {
-            { IDC_BTN_REFRESH, L"Refresh Status",         12,  125, 132 },
-            { IDC_BTN_ENABLE,  L"Enable Spoof",           154, 125, 132 },
-            { IDC_BTN_DISABLE, L"Disable Spoof",          296, 125, 132 },
-            { IDC_BTN_VERIFY,  L"Run Verify",             438, 125, 134 },
-            { IDC_BTN_RAND,    L"Randomize Seed",         12,  162, 132 },
-            { IDC_BTN_DUMP,    L"Dump JSON",              154, 162, 132 },
-            { IDC_BTN_INSTALL, L"Install / Start Driver", 296, 162, 132 },
-            { IDC_BTN_REVERT,  L"Revert / Remove",        438, 162, 134 }
+            { IDC_BTN_AUTOSPOOF, L"One-Click: Setup && Spoof (Auto)", 12,  114, 294 },
+            { IDC_BTN_CLEAN,     L"Clean EAC Traces",                316, 114, 144 },
+            { IDC_BTN_VERIFY,    L"Run Verify",                      470, 114, 142 },
+            { IDC_BTN_REFRESH,   L"Refresh Status",                  12,  150, 144 },
+            { IDC_BTN_ENABLE,    L"Enable Spoof",                    164, 150, 142 },
+            { IDC_BTN_DISABLE,   L"Disable Spoof",                   316, 150, 144 },
+            { IDC_BTN_RAND,      L"Randomize Seed",                  470, 150, 142 },
+            { IDC_BTN_DUMP,      L"Dump JSON",                       12,  186, 144 },
+            { IDC_BTN_INSTALL,   L"Install / Start Driver",          164, 186, 220 },
+            { IDC_BTN_REVERT,    L"Revert / Remove Driver",          394, 186, 218 }
         };
 
         for (const auto& b : buttons) {
             HWND hBtn = CreateWindowW(
                 L"BUTTON", b.text,
                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-                b.x, b.y, b.w, 30,
+                b.x, b.y, b.w, 28,
                 hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(b.id)), nullptr, nullptr
             );
             SendMessageW(hBtn, WM_SETFONT, reinterpret_cast<WPARAM>(g_hFont), TRUE);
@@ -372,7 +398,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         g_hLogEdit = CreateWindowExW(
             WS_EX_CLIENTEDGE, L"EDIT", L"",
             WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
-            12, 204, 560, 175,
+            12, 224, 600, 200,
             hwnd, reinterpret_cast<HMENU>(IDC_LOG_EDIT), nullptr, nullptr
         );
         SendMessageW(g_hLogEdit, WM_SETFONT, reinterpret_cast<WPARAM>(g_hFont), TRUE);
@@ -384,14 +410,16 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
     case WM_COMMAND:
         switch (LOWORD(wParam)) {
-        case IDC_BTN_REFRESH: RefreshStatus(); break;
-        case IDC_BTN_ENABLE:  SetSpoofEnabled(true); break;
-        case IDC_BTN_DISABLE: SetSpoofEnabled(false); break;
-        case IDC_BTN_VERIFY:  RunSiblingTool(L"SpooferVerify.exe"); break;
-        case IDC_BTN_RAND:    RunSiblingTool(L"SpooferCtl.exe randomize"); RefreshStatus(); break;
-        case IDC_BTN_DUMP:    RunSiblingTool(L"SpooferCtl.exe dump"); break;
-        case IDC_BTN_INSTALL: RunDriverBatch(L"install.cmd"); break;
-        case IDC_BTN_REVERT:  RunDriverBatch(L"revert.cmd"); break;
+        case IDC_BTN_AUTOSPOOF: RunOneClickAutoSpoof(); break;
+        case IDC_BTN_REFRESH:   RefreshStatus(); break;
+        case IDC_BTN_ENABLE:    SetSpoofEnabled(true); break;
+        case IDC_BTN_DISABLE:   SetSpoofEnabled(false); break;
+        case IDC_BTN_VERIFY:    RunSiblingTool(L"SpooferVerify.exe"); break;
+        case IDC_BTN_RAND:      RunSiblingTool(L"SpooferCtl.exe randomize"); RefreshStatus(); break;
+        case IDC_BTN_CLEAN:     RunSiblingTool(L"SpooferCtl.exe clean"); break;
+        case IDC_BTN_DUMP:      RunSiblingTool(L"SpooferCtl.exe dump"); break;
+        case IDC_BTN_INSTALL:   RunDriverBatch(L"install.cmd"); break;
+        case IDC_BTN_REVERT:    RunDriverBatch(L"revert.cmd"); break;
         default: break;
         }
         return 0;
@@ -429,7 +457,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow) {
         kClassName,
         L"HwDiagCore Control Panel",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 600, 430,
+        CW_USEDEFAULT, CW_USEDEFAULT, 640, 475,
         nullptr, nullptr, hInstance, nullptr
     );
     if (!hwnd) {

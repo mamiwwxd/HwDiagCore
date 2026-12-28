@@ -37,6 +37,7 @@ void PrintUsage() {
         L"  SpooferCtl.exe seed set <32-hex-chars>\n"
         L"  SpooferCtl.exe mode <persistent|perboot|pergame>\n"
         L"  SpooferCtl.exe dump\n"
+        L"  SpooferCtl.exe clean\n"
         L"  SpooferCtl.exe backup | restore\n"
     );
 }
@@ -285,6 +286,8 @@ int CmdStatus() {
     std::wprintf(L"  SMBIOS patched:   %u\n", resp.SmbiosPatched);
     std::wprintf(L"  Registry hook:    %u\n", resp.RegistryCallbackActive);
     std::wprintf(L"  NDIS filter:      %u\n", resp.NdisFilterActive);
+    std::wprintf(L"  TPM attached:     %u\n", resp.TpmAttachedCount);
+    std::wprintf(L"  GPU attached:     %u\n", resp.GpuAttachedCount);
     return 0;
 }
 
@@ -441,6 +444,65 @@ int CmdRestore() {
     return 0;
 }
 
+bool DeleteDirectoryRecursive(const std::wstring& dir) {
+    DWORD attrs = GetFileAttributesW(dir.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES) return false;
+    if (!(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+        return DeleteFileW(dir.c_str()) != FALSE;
+    }
+
+    WIN32_FIND_DATAW fd{};
+    std::wstring pattern = dir + L"\\*";
+    HANDLE hFind = FindFirstFileW(pattern.c_str(), &fd);
+    if (hFind != INVALID_HANDLE_VALUE) {
+        do {
+            if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+            std::wstring sub = dir + L"\\" + fd.cFileName;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                DeleteDirectoryRecursive(sub);
+            } else {
+                SetFileAttributesW(sub.c_str(), FILE_ATTRIBUTE_NORMAL);
+                DeleteFileW(sub.c_str());
+            }
+        } while (FindNextFileW(hFind, &fd));
+        FindClose(hFind);
+    }
+    return RemoveDirectoryW(dir.c_str()) != FALSE;
+}
+
+std::wstring GetEnvStr(const wchar_t* name) {
+    wchar_t buf[MAX_PATH]{};
+    DWORD len = GetEnvironmentVariableW(name, buf, MAX_PATH);
+    return (len > 0 && len < MAX_PATH) ? std::wstring(buf, len) : L"";
+}
+
+int CmdCleanTraces() {
+    const std::wstring appData = GetEnvStr(L"APPDATA");
+    const std::wstring localAppData = GetEnvStr(L"LOCALAPPDATA");
+    const std::wstring programData = GetEnvStr(L"ProgramData");
+
+    std::wstring targets[6];
+    int count = 0;
+    if (!appData.empty()) targets[count++] = appData + L"\\EasyAntiCheat";
+    if (!localAppData.empty()) targets[count++] = localAppData + L"\\EasyAntiCheat";
+    if (!programData.empty()) targets[count++] = programData + L"\\EasyAntiCheat";
+    if (!localAppData.empty()) targets[count++] = localAppData + L"\\EpicGamesLauncher\\Saved\\Logs";
+
+    int removed = 0;
+    for (int i = 0; i < count; ++i) {
+        if (GetFileAttributesW(targets[i].c_str()) != INVALID_FILE_ATTRIBUTES) {
+            if (DeleteDirectoryRecursive(targets[i])) {
+                std::wprintf(L"[CLEANED] %ls\n", targets[i].c_str());
+                ++removed;
+            } else {
+                std::fwprintf(stderr, L"[WARN] Could not fully remove %ls (in use or access denied).\n", targets[i].c_str());
+            }
+        }
+    }
+    std::wprintf(L"[OK] Trace cleanup complete (%d directories removed).\n", removed);
+    return 0;
+}
+
 } // namespace
 
 int wmain(int argc, wchar_t* argv[]) {
@@ -459,6 +521,7 @@ int wmain(int argc, wchar_t* argv[]) {
     if (cmd == L"seed" && argc >= 4 && std::wstring(argv[2]) == L"set") return CmdSeedSet(argv[3]);
     if (cmd == L"mode" && argc >= 3) return CmdMode(argv[2]);
     if (cmd == L"dump") return CmdDump();
+    if (cmd == L"clean") return CmdCleanTraces();
     if (cmd == L"backup") return CmdBackup();
     if (cmd == L"restore") return CmdRestore();
 

@@ -8,6 +8,8 @@
 #include "Smbios.h"
 #include "Registry.h"
 #include "NdisFilter.h"
+#include "TpmFilter.h"
+#include "GpuFilter.h"
 
 #define HWDIAG_POOL_TAG 'gDwH'
 
