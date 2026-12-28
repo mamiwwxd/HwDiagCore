@@ -63,8 +63,9 @@ if (-not (Test-Path $SysFile)) {
     }
 
     if (-not (Test-Path $VsWhere)) {
-        Write-Host "[*] Visual Studio 2022 Build Tools + Windows 11 SDK 26100 kuruluyor (winget)..." -ForegroundColor Yellow
-        & winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --accept-package-agreements --accept-source-agreements --override "--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.Windows11SDK.26100"
+        Write-Progress -Activity "HwDiagCore Kurulum" -Status "Visual Studio 2022 Build Tools + Windows 11 SDK indiriliyor ve kuruluyor..." -PercentComplete 15
+        Write-Host "[*] Visual Studio 2022 Build Tools + Windows 11 SDK 26100 kuruluyor (~2-3 GB, ilerleme penceresi acilacak)..." -ForegroundColor Yellow
+        & winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --accept-package-agreements --accept-source-agreements --override "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.Windows11SDK.26100"
         if (-not (Test-Path $VsWhere)) {
             Write-Host "[HATA] Visual Studio BuildTools kurulumu tamamlanamadi (vswhere.exe yok)." -ForegroundColor Red
             Read-Host "Cikmak icin Enter'a bas"
@@ -73,7 +74,8 @@ if (-not (Test-Path $SysFile)) {
     }
 
     if (-not (Test-Path $WdkKmDir)) {
-        Write-Host "[*] WDK 10.0.26100 kuruluyor (winget)..." -ForegroundColor Yellow
+        Write-Progress -Activity "HwDiagCore Kurulum" -Status "WDK 10.0.26100 indiriliyor ve kuruluyor..." -PercentComplete 35
+        Write-Host "[*] WDK 10.0.26100 kuruluyor (ilerleme penceresi acilacak)..." -ForegroundColor Yellow
         & winget install --id Microsoft.WindowsWDK.10.0.26100 --exact --accept-package-agreements --accept-source-agreements
         if (-not (Test-Path $WdkKmDir)) {
             Write-Host "[HATA] WDK 10.0.26100 kurulumu tamamlanamadi." -ForegroundColor Red
@@ -104,6 +106,7 @@ if (-not (Test-Path $SysFile)) {
         $BuildCmd = Join-Path $RepoRoot "scripts\build.cmd"
     }
 
+    Write-Progress -Activity "HwDiagCore Kurulum" -Status "hwdiagcore.sys derleniyor..." -PercentComplete 55
     Write-Host "[*] hwdiagcore.sys derleniyor..." -ForegroundColor Cyan
     $proc = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "`"$BuildCmd`"" -Wait -NoNewWindow -PassThru
     $BuiltSys = Join-Path $RepoRoot "build\x64\Release\hwdiagcore.sys"
@@ -139,6 +142,7 @@ if ($sig.Status -eq "NotSigned") {
 }
 
 # 4. Install & start kernel driver
+Write-Progress -Activity "HwDiagCore Kurulum" -Status "Kernel surucu kuruluyor..." -PercentComplete 75
 Write-Host "[1/5] Kernel surucu kuruluyor ve baslatiliyor..." -ForegroundColor Cyan
 & $CtlExe install
 if ($LASTEXITCODE -ne 0) {
@@ -165,6 +169,7 @@ if (Test-Path $VerifyExe) {
     & $VerifyExe
 }
 
+Write-Progress -Activity "HwDiagCore Kurulum" -Status "Tamamlandi!" -PercentComplete 100 -Completed
 Write-Host ""
 Write-Host "[OK] Kurulum tamamlandi! SpooferUI.exe aciliyor..." -ForegroundColor Green
 Start-Process -FilePath $UiExe -WorkingDirectory $BinDir
