@@ -1,0 +1,26 @@
+# Build outputs
+build/
+x64/
+Debug/
+Release/
+*.exe
+*.sys
+*.pdb
+*.obj
+*.ilk
+*.exp
+*.lib
+*.cat
+*.cer
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.sln.docstates
+*.VC.db
+*.VC.opendb
+
+# Runtime state
+state.bin
+state.bak

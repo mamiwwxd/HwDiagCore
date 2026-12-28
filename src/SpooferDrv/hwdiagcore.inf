@@ -1,0 +1,43 @@
+;
+; hwdiagcore.inf - Boot-start kernel driver INF
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+DriverVer   = 12/28/2026,1.0.0.0
+CatalogFile = hwdiagcore.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+hwdiagcore.sys = 1,,
+
+[DefaultInstall.NTamd64]
+CopyFiles = Drivers_Dir
+
+[Drivers_Dir]
+hwdiagcore.sys
+
+[DefaultInstall.NTamd64.Services]
+AddService = hwdiagcore,,HwDiag_Service
+
+[HwDiag_Service]
+DisplayName    = %ServiceDesc%
+ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
+StartType      = 0               ; SERVICE_BOOT_START
+ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
+LoadOrderGroup = Filter
+ServiceBinary  = %12%\hwdiagcore.sys
+
+[Strings]
+ProviderName = "Hardware Diagnostics Core"
+DiskName     = "HwDiagCore Installation Disk"
+ServiceDesc  = "Hardware Diagnostics Core Driver"

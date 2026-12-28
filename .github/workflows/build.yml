@@ -1,0 +1,26 @@
+name: Build User-Mode Tools
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-usermode:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build SpooferCtl, SpooferVerify, SpooferUI (Release|x64)
+        run: |
+          msbuild Spoofer.sln /t:SpooferCtl,SpooferVerify,SpooferUI /p:Configuration=Release /p:Platform=x64 /m /v:minimal
+
+      - name: Upload User-Mode Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HwDiagCore-usermode-x64
+          path: |
+            build/x64/Release/SpooferUI.exe
+            build/x64/Release/SpooferCtl.exe
+            build/x64/Release/SpooferVerify.exe
