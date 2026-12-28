@@ -21,15 +21,14 @@ Release paketinin içinde güvenlik/WDK gereksinimi nedeniyle hazır `hwdiagcore
    - **Secure Boot açık sistemler / EAC için:** EV Sertifika + Microsoft Attestation imzası gerekir.
 3. İmzalı **`hwdiagcore.sys`** dosyasını **`SpooferUI.exe` ile aynı klasöre** koy.
 
-### 3. Çalıştırma (Tek Tıkla)
-1. **`SpooferUI.exe`** dosyasına sağ tıkla → **Yönetici olarak çalıştır**.
-2. Açılan pencerede **`One-Click: Setup & Spoof (Auto)`** butonuna bas.
-   - Sürücüyü kurar ve başlatır,
-   - Rastgele yeni 128-bit kimlik (seed) üretir,
-   - Spoofing'i aktif eder,
-   - EAC/Epic kalıntı önbelleklerini temizler,
-   - Tüm kimlikleri kontrol eder.
-3. Alt kısımdaki log kutusunda **`Cross-path mismatches detected: 0`** yazdığını gör.
+### 3. Çalıştırma (Tek Tıkla PowerShell veya Arayüz)
+- **Yöntem A — PowerShell ile Otomatik Kurulum (`setup.ps1`):**
+  - `setup.ps1` dosyasına sağ tıkla → **PowerShell ile çalıştır** (veya CMD'den `powershell -ExecutionPolicy Bypass -File setup.ps1`).
+  - Otomatik yönetici izni ister; gerekiyorsa sürücüyü derler, servisi kurar/başlatır, seed yeniler, spoof'u açar, EAC önbelleğini temizler, `SpooferVerify` çalıştırır ve `SpooferUI.exe`'yi açar.
+- **Yöntem B — Doğrudan Arayüz (`SpooferUI.exe`):**
+  1. **`SpooferUI.exe`** dosyasına sağ tıkla → **Yönetici olarak çalıştır**.
+  2. Açılan pencerede **`One-Click: Setup & Spoof (Auto)`** butonuna bas.
+  3. Alt kısımdaki log kutusunda **`Cross-path mismatches detected: 0`** yazdığını gör.
 
 ### 4. Kaldırma / Eski Haline Döndürme
 - **`SpooferUI.exe`** üzerinden **`Revert / Remove Driver`** butonuna bas (veya yönetici CMD'de `revert.cmd` çalıştır).
