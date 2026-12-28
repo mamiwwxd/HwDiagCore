@@ -223,32 +223,26 @@ static NTSTATUS HwDiagRegistryCallback(
         return STATUS_SUCCESS;
     }
 
-    ULONG bufSize = 1024;
-    POBJECT_NAME_INFORMATION nameInfo = (POBJECT_NAME_INFORMATION)ExAllocatePool2(POOL_FLAG_PAGED, bufSize, 'gRwH');
-    if (nameInfo == NULL) {
-        return STATUS_SUCCESS;
-    }
-
-    ULONG retLen = 0;
-    NTSTATUS status = ObQueryNameString(postInfo->Object, nameInfo, bufSize, &retLen);
-    if (NT_SUCCESS(status) && nameInfo->Name.Buffer != NULL) {
+    PCUNICODE_STRING keyName = NULL;
+    NTSTATUS status = CmCallbackGetKeyObjectIDEx(&g_RegCookie, postInfo->Object, NULL, &keyName, 0);
+    if (NT_SUCCESS(status) && keyName != NULL && keyName->Buffer != NULL) {
         ULONG actualLen = *preInfo->ResultLength;
         switch (preInfo->KeyValueInformationClass) {
         case KeyValuePartialInformation:
         {
             PKEY_VALUE_PARTIAL_INFORMATION kv = (PKEY_VALUE_PARTIAL_INFORMATION)preInfo->KeyValueInformation;
-            if (actualLen >= FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION, Data) &&
-                kv->DataLength <= actualLen - FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION, Data)) {
-                HwDiagApplyRegistrySpoof(&nameInfo->Name, preInfo->ValueName, kv->Type, kv->Data, kv->DataLength, seed);
+            if (actualLen >= (ULONG)FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION, Data) &&
+                kv->DataLength <= actualLen - (ULONG)FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION, Data)) {
+                HwDiagApplyRegistrySpoof(keyName, preInfo->ValueName, kv->Type, kv->Data, kv->DataLength, seed);
             }
             break;
         }
         case KeyValuePartialInformationAlign64:
         {
             PKEY_VALUE_PARTIAL_INFORMATION_ALIGN64 kv64 = (PKEY_VALUE_PARTIAL_INFORMATION_ALIGN64)preInfo->KeyValueInformation;
-            if (actualLen >= FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION_ALIGN64, Data) &&
-                kv64->DataLength <= actualLen - FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION_ALIGN64, Data)) {
-                HwDiagApplyRegistrySpoof(&nameInfo->Name, preInfo->ValueName, kv64->Type, kv64->Data, kv64->DataLength, seed);
+            if (actualLen >= (ULONG)FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION_ALIGN64, Data) &&
+                kv64->DataLength <= actualLen - (ULONG)FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION_ALIGN64, Data)) {
+                HwDiagApplyRegistrySpoof(keyName, preInfo->ValueName, kv64->Type, kv64->Data, kv64->DataLength, seed);
             }
             break;
         }
@@ -256,7 +250,7 @@ static NTSTATUS HwDiagRegistryCallback(
         {
             PKEY_VALUE_FULL_INFORMATION kvf = (PKEY_VALUE_FULL_INFORMATION)preInfo->KeyValueInformation;
             if (kvf->DataOffset < actualLen && kvf->DataLength <= actualLen - kvf->DataOffset) {
-                HwDiagApplyRegistrySpoof(&nameInfo->Name, preInfo->ValueName, kvf->Type,
+                HwDiagApplyRegistrySpoof(keyName, preInfo->ValueName, kvf->Type,
                                          (PUCHAR)kvf + kvf->DataOffset, kvf->DataLength, seed);
             }
             break;
@@ -264,9 +258,9 @@ static NTSTATUS HwDiagRegistryCallback(
         default:
             break;
         }
+        CmCallbackReleaseKeyObjectIDEx(keyName);
     }
 
-    ExFreePoolWithTag(nameInfo, 'gRwH');
     return STATUS_SUCCESS;
 }
 

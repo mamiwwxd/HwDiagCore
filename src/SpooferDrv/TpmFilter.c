@@ -2,9 +2,6 @@
 #include "StorageFilter.h"
 #include <ntstrsafe.h>
 
-// Magic distinguishes TPM filter DOs from Storage filter DOs and Control DO
-#define HWDIAG_DEV_MAGIC_TPM 0x54504D46u /* 'TPMF' */
-
 typedef struct _HWDIAG_TPM_FILTER_EXT {
     ULONG Magic; // HWDIAG_DEV_MAGIC_TPM
     PDEVICE_OBJECT SelfDevice;

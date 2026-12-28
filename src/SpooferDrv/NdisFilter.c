@@ -1,6 +1,9 @@
 #include "NdisFilter.h"
 #include "StorageFilter.h"
+#pragma warning(push)
+#pragma warning(disable: 4324)
 #include <ndis.h>
+#pragma warning(pop)
 
 #ifndef OID_DOT11_CURRENT_ADDRESS
 #define OID_DOT11_CURRENT_ADDRESS   0x0D010102u
