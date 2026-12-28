@@ -13,22 +13,21 @@ Windows 10 (19041+) ve Windows 11 (22H2+) x64 sistemler için WDM çekirdek sür
 2. En son sürümden **`HwDiagCore-v1.1.0-win-x64.zip`** dosyasını indir.
 3. Zip içindeki tüm dosyaları **tek bir klasöre** çıkar (`SpooferUI.exe`, `SpooferCtl.exe`, `SpooferVerify.exe`, `hwdiagcore.inf`, `install.cmd`, `revert.cmd`).
 
-### 2. Sürücüyü (`hwdiagcore.sys`) Hazırlama
-Release paketinin içinde güvenlik/WDK gereksinimi nedeniyle hazır `hwdiagcore.sys` bulunmaz. Sürücüyü eklemek için:
-1. **Visual Studio 2022** (C++ Desktop paketi) ve **WDK 10.0.26100.0** kurulu bir bilgisayarda `scripts\build.cmd` dosyasını çalıştır.
-2. Oluşan `build\x64\Release\hwdiagcore.sys` dosyasını imzala:
-   - **Kendi testin için:** BIOS'tan **Secure Boot**'u kapat → Yönetici CMD'de `bcdedit /set testsigning on` yaz → Bilgisayarı yeniden başlat → `hwdiagcore.sys`'i test sertifikasıyla imzala (detaylar: [docs/SIGNING.md](docs/SIGNING.md)).
-   - **Secure Boot açık sistemler / EAC için:** EV Sertifika + Microsoft Attestation imzası gerekir.
-3. İmzalı **`hwdiagcore.sys`** dosyasını **`SpooferUI.exe` ile aynı klasöre** koy.
+### 2. Tek Tıkla Otomatik Kurulum (`setup.ps1`)
+Artık Visual Studio veya WDK kurulu olmasa bile **`setup.ps1`** her şeyi otomatik halleder:
+1. **`setup.ps1`** dosyasına sağ tıkla → **PowerShell ile çalıştır** (veya CMD'den `powershell -ExecutionPolicy Bypass -File setup.ps1`).
+2. Script otomatik yönetici izni ister ve sırasıyla şunları yapar:
+   - `hwdiagcore.sys` yoksa `winget` ile **Visual Studio 2022 Build Tools + Windows 11 SDK + WDK 10.0.26100** kurar,
+   - Kaynak koddan `hwdiagcore.sys` dosyasını derler ve test sertifikasıyla imzalar,
+   - Sürücüyü kurar/başlatır, yeni 128-bit seed üretir, spoofing'i açar, EAC önbelleğini temizler, `SpooferVerify` ile doğrular ve **`SpooferUI.exe`** arayüzünü açar.
 
-### 3. Çalıştırma (Tek Tıkla PowerShell veya Arayüz)
-- **Yöntem A — PowerShell ile Otomatik Kurulum (`setup.ps1`):**
-  - `setup.ps1` dosyasına sağ tıkla → **PowerShell ile çalıştır** (veya CMD'den `powershell -ExecutionPolicy Bypass -File setup.ps1`).
-  - Otomatik yönetici izni ister; gerekiyorsa sürücüyü derler, servisi kurar/başlatır, seed yeniler, spoof'u açar, EAC önbelleğini temizler, `SpooferVerify` çalıştırır ve `SpooferUI.exe`'yi açar.
-- **Yöntem B — Doğrudan Arayüz (`SpooferUI.exe`):**
-  1. **`SpooferUI.exe`** dosyasına sağ tıkla → **Yönetici olarak çalıştır**.
-  2. Açılan pencerede **`One-Click: Setup & Spoof (Auto)`** butonuna bas.
-  3. Alt kısımdaki log kutusunda **`Cross-path mismatches detected: 0`** yazdığını gör.
+> **Not:** Test imzalı sürücünün Windows tarafından yüklenebilmesi için BIOS'tan **Secure Boot** kapalı olmalı ve yönetici CMD'de bir kez `bcdedit /set testsigning on` çalıştırılıp bilgisayar yeniden başlatılmalıdır. (Secure Boot açık sistemler ve gerçek EAC için EV + Microsoft Attestation imzası gerekir, bkz. [docs/SIGNING.md](docs/SIGNING.md).)
+
+### 3. Manuel Çalıştırma (`SpooferUI.exe`)
+İmzalı `hwdiagcore.sys` zaten `SpooferUI.exe` yanındaysa:
+1. **`SpooferUI.exe`** dosyasına sağ tıkla → **Yönetici olarak çalıştır**.
+2. **`One-Click: Setup & Spoof (Auto)`** butonuna bas.
+3. Log ekranında **`Cross-path mismatches detected: 0`** yazdığını gör.
 
 ### 4. Kaldırma / Eski Haline Döndürme
 - **`SpooferUI.exe`** üzerinden **`Revert / Remove Driver`** butonuna bas (veya yönetici CMD'de `revert.cmd` çalıştır).
